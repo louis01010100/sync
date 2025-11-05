@@ -1,4 +1,5 @@
-from sync.sync import sync
+from sync.sync import sync, verify
+import hashlib
 from pathlib import Path
 
 
@@ -61,3 +62,35 @@ def test_sync_recursive(tmp_path: Path):
     assert dst_file.exists()
     assert dst_file.read_bytes() == content
 
+
+def test_verify_matching_file(tmp_path: Path):
+    file1 = tmp_path / 'file1.txt'
+    file2 = tmp_path / 'file2.txt'
+
+    content = b'hello' * 100
+
+    file1.write_bytes(content)
+    file2.write_bytes(content)
+
+    md5 = hashlib.md5()
+
+    md5.update(file2.read_bytes())
+    md5sum = md5.hexdigest()
+
+    assert verify(file1, md5sum)
+
+def test_verify_unmatching(tmp_path: Path):
+    file1 = tmp_path / 'file1.txt'
+    file2 = tmp_path / 'file2.txt'
+
+    content = b'hello' * 100
+
+    file1.write_bytes(content)
+    file2.write_bytes(b'hello' * 99)
+
+    md5 = hashlib.md5()
+
+    md5.update(file1.read_bytes())
+    md5sum = md5.hexdigest()
+
+    assert not verify(file2, md5sum)
