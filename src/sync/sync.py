@@ -2,7 +2,7 @@ BUFFER_SIZE=1024 * 1024 * 32
 
 def sync(src_dir, dst_dir):
 
-    for src_file in src_dir.iterdir():
+    for src_file in src_dir.glob('**/*'):
         if src_file.is_file():
             rpath = src_file.relative_to(src_dir)
             dst_file = dst_dir / rpath
