@@ -3,24 +3,34 @@ from pathlib import Path
 
 BUFFER_SIZE=1024 * 1024 * 32
 
-def sync(src_dir, dst_dir):
+def sync(src_dir: Path, dst_dir: Path, checksum_file:Path):
 
-    for src_file in src_dir.glob('**/*'):
-        if src_file.is_file():
-            rpath = src_file.relative_to(src_dir)
-            dst_file = dst_dir / rpath
+    with checksum_file.open('wt') as cfh:
+        for src_file in src_dir.glob('**/*'):
+            if src_file.is_file():
+                rpath = src_file.relative_to(src_dir)
+                dst_file = dst_dir / rpath
 
-            if dst_file.exists():
-                continue
+                if dst_file.exists():
+                    continue
 
-            dst_file.parent.mkdir(parents = True, exist_ok = True)
+                dst_file.parent.mkdir(parents = True, exist_ok = True)
 
-            with src_file.open('rb') as ifh, dst_file.open('wb') as ofh:
-                while True:
-                    buf = ifh.read(BUFFER_SIZE)
-                    if not buf:
-                        break
-                    ofh.write(buf)
+                with src_file.open('rb') as ifh, dst_file.open('wb') as ofh:
+
+                    md5 = hashlib.md5()
+
+                    while True:
+                        buf = ifh.read(BUFFER_SIZE)
+                        if not buf:
+                            break
+                        ofh.write(buf)
+                        md5.update(buf)
+                    md5sum = md5.hexdigest()
+
+                    if verify(dst_file, md5sum) == True:
+                        cfh.write(f'{md5sum}\t{dst_file}\n')
+
 
 
 
