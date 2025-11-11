@@ -86,8 +86,9 @@ def test_sync_calls_verify(tmp_path: Path, mocker: MockerFixture):
     assert dst_file.read_bytes() == content
     mock_verify.assert_called_once_with(dst_file, expected_md5)
     items = checksum_file.read_text().strip().split('\t')
-    assert items[0] == expected_md5
-    assert items[1] == str(dst_file)
+    assert items[0] == str(dst_file)
+    assert items[1] == expected_md5
+    assert items[2] == 'PASS'
 
 
 

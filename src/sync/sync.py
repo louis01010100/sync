@@ -29,7 +29,9 @@ def sync(src_dir: Path, dst_dir: Path, checksum_file:Path):
                     md5sum = md5.hexdigest()
 
                     if verify(dst_file, md5sum) == True:
-                        cfh.write(f'{md5sum}\t{dst_file}\n')
+                        cfh.write(f'{dst_file}\t{md5sum}\tPASS\n')
+                    else:
+                        cfh.write(f'{dst_file}\t{md5sum}\tFAIL\n')
 
 
 
