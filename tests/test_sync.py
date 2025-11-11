@@ -60,7 +60,7 @@ def test_sync_recursive(tmp_path: Path):
     assert dst_file.exists()
     assert dst_file.read_bytes() == content
 
-def test_sync_calls_verify(tmp_path: Path, mocker: MockerFixture):
+def test_sync_calls_verify_pass(tmp_path: Path, mocker: MockerFixture):
     src_dir = tmp_path / 'src'
     dst_dir = tmp_path/ 'dst'
     checksum_file = tmp_path / 'md5.txt'
@@ -90,6 +90,35 @@ def test_sync_calls_verify(tmp_path: Path, mocker: MockerFixture):
     assert items[1] == expected_md5
     assert items[2] == 'PASS'
 
+def test_sync_calls_verify_fail(tmp_path: Path, mocker: MockerFixture):
+    src_dir = tmp_path / 'src'
+    dst_dir = tmp_path/ 'dst'
+    checksum_file = tmp_path / 'md5.txt'
+
+    src_dir.mkdir()
+
+    content = b'hello world!' * 100
+
+    src_file = src_dir / 'foo.txt'
+    src_file.write_bytes(content)
+
+    dst_file = dst_dir / 'foo.txt'
+
+    md5 = hashlib.md5()
+    md5.update(content)
+
+    expected_md5 = md5.hexdigest()
+
+    mock_verify = mocker.patch('sync.sync.verify', return_value = False)
+
+    sync(src_dir, dst_dir, checksum_file)
+
+    assert dst_file.read_bytes() == content
+    mock_verify.assert_called_once_with(dst_file, expected_md5)
+    items = checksum_file.read_text().strip().split('\t')
+    assert items[0] == str(dst_file)
+    assert items[1] == expected_md5
+    assert items[2] == 'FAIL'
 
 
 
