@@ -1,8 +1,81 @@
-from sync.sync import sync, verify
+from sync.sync import sync, verify, load_checksums
 import hashlib
 from pathlib import Path
 from pytest_mock import MockerFixture
 
+def test_sync_redo_failed(tmp_path: Path, mocker: MockerFixture):
+    src_dir = tmp_path / 'src'
+    dst_dir = tmp_path / 'dst'
+    checksums_file = dst_dir / 'checksums.tsv'
+
+    src_dir.mkdir()
+    dst_dir.mkdir()
+
+    # src
+    content1 = b'foo' * 100
+    content2 = b'bar' * 100
+
+    src_file = src_dir / 'foo.txt'
+    src_file.write_bytes(content1)
+
+    src_file2 = src_dir / 'bar.txt'
+    src_file2.write_bytes(content2)
+
+    md5 = hashlib.md5()
+    md5.update(content1)
+    expected_md5_1 = md5.hexdigest()
+
+    md5_2 = hashlib.md5()
+    md5_2.update(content2)
+    expected_md5_2 = md5_2.hexdigest()
+
+    # dst
+
+    dst_file = dst_dir / 'foo.txt'
+    dst_file.write_bytes(content1)
+
+    dst_file2 = dst_dir / 'bar.txt'
+    dst_file2.write_bytes(b'baz' * 100)
+
+    checksums : dict[str, dict[str, str]] = dict()
+
+    checksums['foo.txt'] = { 'checksum': expected_md5_1, 'status': 'PASS'}
+    checksums['bar.txt'] = { 'checksum': expected_md5_2, 'status': 'FAIL'}
+
+    mock_checksums = mocker.patch('sync.sync.load_checksums', return_value = checksums)
+    mock_verify = mocker.patch('sync.sync.verify', return_value = True)
+
+    sync(src_dir, dst_dir)
+
+    foo_record = checksums_file.read_text().split('\n')[0].split('\t')
+    bar_record = checksums_file.read_text().split('\n')[1].split('\t')
+    assert dst_file2.read_bytes() == content2
+    assert bar_record[-1] == 'PASS'
+    mock_verify.assert_called_once_with(dst_file2, expected_md5_2)
+
+def test_load_checksums(tmp_path):
+    checksums_file = tmp_path / 'checksums.tsv'
+
+    checksums = load_checksums(checksums_file)
+
+    assert len(checksums) == 0
+
+    content = (
+            'file\tchecksum\tstatus\n' 
+            'foo.txt\txxxxx\tFAIL\n' 
+            'bar.txt\tyyyyy\tPASS\n' 
+    )
+
+    checksums_file.write_text(content)
+
+    checksums = load_checksums(checksums_file)
+
+    assert len(checksums) == 2
+    assert checksums['foo.txt']['checksum'] == 'xxxxx'
+    assert checksums['bar.txt']['status'] == 'PASS'
+
+
+    
 
 def test_sync_basic(tmp_path: Path):
     src_dir = tmp_path / 'src'
@@ -15,7 +88,7 @@ def test_sync_basic(tmp_path: Path):
     src_file.write_bytes(content)
     dst_file = dst_dir / 'foo.txt'
 
-    sync(src_dir, dst_dir, tmp_path / 'md5.tsv')
+    sync(src_dir, dst_dir)
     assert dst_file.exists()
     assert dst_file.read_bytes() == content
 
@@ -34,7 +107,7 @@ def test_sync_skips_if_dst_exists(tmp_path: Path):
     dst_file = dst_dir / 'foo.txt'
     dst_file.write_bytes(content)
 
-    sync(src_dir, dst_dir, tmp_path / 'md5.tsv')
+    sync(src_dir, dst_dir)
 
     assert dst_file.exists()
     assert dst_file.read_bytes() == content
@@ -53,7 +126,7 @@ def test_sync_recursive(tmp_path: Path):
     src_file = src_dir / 'bar' / 'foo.txt'
     src_file.write_bytes(content)
 
-    sync(src_dir, dst_dir, tmp_path / 'md5.tsv')
+    sync(src_dir, dst_dir)
 
     dst_file = dst_dir / 'bar' / 'foo.txt'
 
@@ -63,7 +136,7 @@ def test_sync_recursive(tmp_path: Path):
 def test_sync_calls_verify_pass(tmp_path: Path, mocker: MockerFixture):
     src_dir = tmp_path / 'src'
     dst_dir = tmp_path/ 'dst'
-    checksum_file = tmp_path / 'md5.txt'
+    checksums_file = dst_dir / 'checksums.tsv'
 
     src_dir.mkdir()
 
@@ -77,23 +150,23 @@ def test_sync_calls_verify_pass(tmp_path: Path, mocker: MockerFixture):
     md5 = hashlib.md5()
     md5.update(content)
 
-    expected_md5 = md5.hexdigest()
+    expected_checksum = md5.hexdigest()
 
     mock_verify = mocker.patch('sync.sync.verify', return_value = True)
 
-    sync(src_dir, dst_dir, checksum_file)
+    sync(src_dir, dst_dir)
 
     assert dst_file.read_bytes() == content
-    mock_verify.assert_called_once_with(dst_file, expected_md5)
-    items = checksum_file.read_text().strip().split('\t')
-    assert items[0] == str(dst_file)
-    assert items[1] == expected_md5
+    mock_verify.assert_called_once_with(dst_file, expected_checksum)
+    items = checksums_file.read_text().strip().split('\t')
+    assert items[0] == 'foo.txt'
+    assert items[1] == expected_checksum
     assert items[2] == 'PASS'
 
 def test_sync_calls_verify_fail(tmp_path: Path, mocker: MockerFixture):
     src_dir = tmp_path / 'src'
     dst_dir = tmp_path/ 'dst'
-    checksum_file = tmp_path / 'md5.txt'
+    checksums_file = dst_dir / 'checksums.tsv'
 
     src_dir.mkdir()
 
@@ -104,39 +177,22 @@ def test_sync_calls_verify_fail(tmp_path: Path, mocker: MockerFixture):
 
     dst_file = dst_dir / 'foo.txt'
 
+
     md5 = hashlib.md5()
     md5.update(content)
 
-    expected_md5 = md5.hexdigest()
+    expected_checksum = md5.hexdigest()
 
     mock_verify = mocker.patch('sync.sync.verify', return_value = False)
 
-    sync(src_dir, dst_dir, checksum_file)
+    sync(src_dir, dst_dir)
 
-    assert dst_file.read_bytes() == content
-    mock_verify.assert_called_once_with(dst_file, expected_md5)
-    items = checksum_file.read_text().strip().split('\t')
-    assert items[0] == str(dst_file)
-    assert items[1] == expected_md5
+    mock_verify.assert_called_once_with(dst_file, expected_checksum)
+    items = checksums_file.read_text().strip().split('\t')
+    assert items[0] == 'foo.txt'
+    assert items[1] == expected_checksum
     assert items[2] == 'FAIL'
 
-
-
-
-# def test_sync_calls_verify_recursively(tmp_path: Path, mocker: MockerFixture):
-#
-#     src_dir = tmp_path / 'src'
-#     dst_dir = tmp_path/ 'dst'
-#
-#     (src_dir / 'bar' ).mkdir()
-#
-#     content = b'hello world!' * 100
-#
-#     src_file1 = src_dir / 'foo.txt'
-#     src_file1.write_bytes(content)
-#     src_file2 = src_dir / 'bar' / 'foo.txt'
-#     src_file2.write_bytes(content)
-#
 
 
 

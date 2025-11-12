@@ -1,23 +1,36 @@
 import hashlib
+import shutil
+from collections import OrderedDict
 from pathlib import Path
 
 BUFFER_SIZE=1024 * 1024 * 32
 
-def sync(src_dir: Path, dst_dir: Path, checksum_file:Path):
+CHECKSUM_FILENAME = 'checksums.tsv'
+CHECKSUM_TMP_FILENAME = 'checksums_tmp.tsv'
 
-    with checksum_file.open('wt') as cfh:
+def sync(src_dir: Path, dst_dir: Path):
+
+    dst_dir.mkdir(parents = True, exist_ok = True)
+
+    checksum_file = dst_dir / CHECKSUM_FILENAME
+    checksum_tmp_file = dst_dir / CHECKSUM_TMP_FILENAME
+
+    checksums = load_checksums(checksum_file)
+
+    with checksum_tmp_file.open('wt') as cfh:
+        print('###', checksums)
         for src_file in src_dir.glob('**/*'):
             if src_file.is_file():
-                rpath = src_file.relative_to(src_dir)
+                rpath = str(src_file.relative_to(src_dir))
                 dst_file = dst_dir / rpath
 
-                if dst_file.exists():
+                if rpath in checksums and checksums[rpath]['status'] == 'PASS':
+                    md5sum = checksums[rpath]['checksum']
+                    cfh.write(f'{rpath}\t{md5sum}\tPASS\n')
                     continue
 
                 dst_file.parent.mkdir(parents = True, exist_ok = True)
-
                 with src_file.open('rb') as ifh, dst_file.open('wb') as ofh:
-
                     md5 = hashlib.md5()
 
                     while True:
@@ -29,9 +42,32 @@ def sync(src_dir: Path, dst_dir: Path, checksum_file:Path):
                     md5sum = md5.hexdigest()
 
                     if verify(dst_file, md5sum) == True:
-                        cfh.write(f'{dst_file}\t{md5sum}\tPASS\n')
+                        cfh.write(f'{rpath}\t{md5sum}\tPASS\n')
                     else:
-                        cfh.write(f'{dst_file}\t{md5sum}\tFAIL\n')
+                        cfh.write(f'{rpath}\t{md5sum}\tFAIL\n')
+
+    shutil.move(checksum_tmp_file, checksum_file)
+
+def load_checksums(input_file: Path) -> dict:
+    checksums: dict[str, dict[str, str]] = dict()
+
+    if input_file is None:
+        return checksums
+
+    if not input_file.exists():
+        return checksums
+
+
+    with input_file.open('rt') as fh:
+        next(fh) # skip header
+        for line in fh:
+            items = line.strip().split('\t')
+            file_ = items[0]
+            checksum = items[1]
+            status = items[2]
+            checksums[file_] = {'checksum': checksum, 'status': status}
+
+    return checksums
 
 
 
