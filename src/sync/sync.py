@@ -18,7 +18,7 @@ def sync(src_dir: Path, dst_dir: Path):
     checksums = load_checksums(checksum_file)
 
     with checksum_tmp_file.open('wt') as cfh:
-        print('###', checksums)
+
         for src_file in src_dir.glob('**/*'):
             if src_file.is_file():
                 rpath = str(src_file.relative_to(src_dir))
