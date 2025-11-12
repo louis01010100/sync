@@ -2,6 +2,7 @@ import hashlib
 import shutil
 from collections import OrderedDict
 from pathlib import Path
+from typing import TextIO
 
 BUFFER_SIZE=1024 * 1024 * 32
 
@@ -24,31 +25,34 @@ def sync(src_dir: Path, dst_dir: Path):
                 rpath = str(src_file.relative_to(src_dir))
                 dst_file = dst_dir / rpath
 
-                # is_synced(rpath, checksums):
-
                 if is_synced(rpath, checksums):
                     md5sum = checksums[rpath]['checksum']
                     cfh.write(f'{rpath}\t{md5sum}\tPASS\n')
                     continue
 
-                dst_file.parent.mkdir(parents = True, exist_ok = True)
-                with src_file.open('rb') as ifh, dst_file.open('wb') as ofh:
-                    md5 = hashlib.md5()
-
-                    while True:
-                        buf = ifh.read(BUFFER_SIZE)
-                        if not buf:
-                            break
-                        ofh.write(buf)
-                        md5.update(buf)
-                    md5sum = md5.hexdigest()
-
-                    if verify(dst_file, md5sum) == True:
-                        cfh.write(f'{rpath}\t{md5sum}\tPASS\n')
-                    else:
-                        cfh.write(f'{rpath}\t{md5sum}\tFAIL\n')
+                _sync(src_file, dst_file, rpath, cfh)
 
     shutil.move(checksum_tmp_file, checksum_file)
+
+def _sync(src_file: Path, dst_file: Path, relative_path: str, checksums_fh: TextIO) -> None:
+
+    dst_file.parent.mkdir(parents = True, exist_ok = True)
+    with src_file.open('rb') as ifh, dst_file.open('wb') as ofh:
+        md5 = hashlib.md5()
+
+        while True:
+            buf = ifh.read(BUFFER_SIZE)
+            if not buf:
+                break
+            ofh.write(buf)
+            md5.update(buf)
+        md5sum = md5.hexdigest()
+
+        if verify(dst_file, md5sum) == True:
+            checksums_fh.write(f'{relative_path}\t{md5sum}\tPASS\n')
+        else:
+            checksums_fh.write(f'{relative_path}\t{md5sum}\tFAIL\n')
+    
 
 def is_synced(rpath: str, checksums: dict[str, dict[str,str]]) -> bool:
     if rpath not in checksums:

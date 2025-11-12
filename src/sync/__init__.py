@@ -1,2 +1,2 @@
-def main() -> None:
-    print("Hello from sync!")
+if __name__ == '__main__':
+    pass

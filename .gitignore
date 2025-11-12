@@ -12,3 +12,6 @@ wheels/
 uv.lock
 .python-version
 CLAUDE.md
+
+.coverage
+htmlcov/
