@@ -1,7 +1,48 @@
-from sync.sync import sync, verify, load_checksums
+from sync.sync import sync, verify, load_checksums, is_target
 import hashlib
 from pathlib import Path
 from pytest_mock import MockerFixture
+
+def test_sync_manifest(tmp_path: Path):
+    src_dir = tmp_path / 'src'
+    dst_dir = tmp_path / 'dst'
+    manifest_file = tmp_path / 'manifest.tsv'
+
+    manifest_file.write_text(
+            f'file_name\n'
+            f'bar.txt\n'
+    )
+
+    src_dir.mkdir()
+    dst_dir.mkdir()
+
+    # src
+    content1 = b'foo' * 100
+    content2 = b'bar' * 100
+
+    src_file = src_dir / 'foo.txt'
+    src_file.write_bytes(content1)
+
+    src_file2 = src_dir / 'bar.txt'
+    src_file2.write_bytes(content2)
+
+    # dst
+
+    dst_file = dst_dir / 'foo.txt'
+    dst_file2 = dst_dir / 'bar.txt'
+
+    sync(src_dir, dst_dir, manifest_file)
+
+    assert not dst_file.exists()
+    assert dst_file2.exists()
+
+def test_is_target():
+    assert is_target('foo.txt', set())
+    assert is_target('foo.txt', {'foo.txt', 'bar.txt'})
+    assert not is_target('baz.txt', {'foo.txt', 'bar.txt'})
+
+
+
 
 def test_sync_redo_failed(tmp_path: Path, mocker: MockerFixture):
     src_dir = tmp_path / 'src'
@@ -192,8 +233,6 @@ def test_sync_calls_verify_fail(tmp_path: Path, mocker: MockerFixture):
     assert items[0] == 'foo.txt'
     assert items[1] == expected_checksum
     assert items[2] == 'FAIL'
-
-
 
 
 def test_verify_matching_file(tmp_path: Path):

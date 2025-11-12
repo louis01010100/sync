@@ -9,9 +9,11 @@ BUFFER_SIZE=1024 * 1024 * 32
 CHECKSUM_FILENAME = 'checksums.tsv'
 CHECKSUM_TMP_FILENAME = 'checksums_tmp.tsv'
 
-def sync(src_dir: Path, dst_dir: Path):
+def sync(src_dir: Path, dst_dir: Path, manifest_file: Path = None):
 
     dst_dir.mkdir(parents = True, exist_ok = True)
+
+    manifest = _load_manifest(manifest_file)
 
     checksum_file = dst_dir / CHECKSUM_FILENAME
     checksum_tmp_file = dst_dir / CHECKSUM_TMP_FILENAME
@@ -21,18 +23,47 @@ def sync(src_dir: Path, dst_dir: Path):
     with checksum_tmp_file.open('wt') as cfh:
 
         for src_file in src_dir.glob('**/*'):
-            if src_file.is_file():
-                rpath = str(src_file.relative_to(src_dir))
-                dst_file = dst_dir / rpath
+            if not src_file.is_file():
+                continue
 
-                if is_synced(rpath, checksums):
-                    md5sum = checksums[rpath]['checksum']
-                    cfh.write(f'{rpath}\t{md5sum}\tPASS\n')
-                    continue
+            if not is_target(src_file.name, manifest):
+                continue
 
-                _sync(src_file, dst_file, rpath, cfh)
+            rpath = str(src_file.relative_to(src_dir))
+            dst_file = dst_dir / rpath
+
+            if is_synced(rpath, checksums):
+                md5sum = checksums[rpath]['checksum']
+                cfh.write(f'{rpath}\t{md5sum}\tPASS\n')
+                continue
+
+            _sync(src_file, dst_file, rpath, cfh)
 
     shutil.move(checksum_tmp_file, checksum_file)
+
+def is_target(filename: str, manifest: set) -> bool:
+
+    if not manifest:
+        return True
+    if filename in manifest:
+        return True
+    else:
+        return False
+
+def _load_manifest(manifest_file: Path) -> set:
+    bag = set()
+    if manifest_file is None:
+        return bag
+    if not manifest_file.exists():
+        return bag
+    with manifest_file.open('rt') as fh:
+        next(fh)
+        for line in fh:
+            bag.add(line.strip())
+
+    return bag
+
+
 
 def _sync(src_file: Path, dst_file: Path, relative_path: str, checksums_fh: TextIO) -> None:
 
