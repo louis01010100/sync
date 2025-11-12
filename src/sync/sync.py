@@ -24,7 +24,9 @@ def sync(src_dir: Path, dst_dir: Path):
                 rpath = str(src_file.relative_to(src_dir))
                 dst_file = dst_dir / rpath
 
-                if rpath in checksums and checksums[rpath]['status'] == 'PASS':
+                # is_synced(rpath, checksums):
+
+                if is_synced(rpath, checksums):
                     md5sum = checksums[rpath]['checksum']
                     cfh.write(f'{rpath}\t{md5sum}\tPASS\n')
                     continue
@@ -47,6 +49,15 @@ def sync(src_dir: Path, dst_dir: Path):
                         cfh.write(f'{rpath}\t{md5sum}\tFAIL\n')
 
     shutil.move(checksum_tmp_file, checksum_file)
+
+def is_synced(rpath: str, checksums: dict[str, dict[str,str]]) -> bool:
+    if rpath not in checksums:
+        return False
+
+    if checksums[rpath]['status'] == 'FAIL':
+        return False
+
+    return True
 
 def load_checksums(input_file: Path) -> dict:
     checksums: dict[str, dict[str, str]] = dict()
