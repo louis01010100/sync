@@ -157,7 +157,7 @@ def _sync(src_file: Path, dst_file: Path, relative_path: str, checksums_fh: Text
             md5.update(buf)
         md5sum = md5.hexdigest()
 
-        if verify(dst_file, md5sum) == True:
+        if verify(dst_file, md5sum):
             checksums_fh.write(f'{relative_path}\t{md5sum}\tPASS\n')
             return True
         else:
@@ -260,7 +260,7 @@ def log_stop(
     logging.info(f"n-files-found: {n_files_found}")
     logging.info(f"n-files-skipped: {n_files_skipped}")
     logging.info(f"n-files-synced: {n_files_synced}")
-    logging.info(f"n-files-failed: {n_files_synced}")
+    logging.info(f"n-files-failed: {n_files_failed}")
     logging.info(f"start time: {start_time}")
     logging.info(f"stop time: {stop_time}")
     logging.info(
