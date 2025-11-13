@@ -9,7 +9,7 @@ BUFFER_SIZE=1024 * 1024 * 32
 CHECKSUM_FILENAME = 'checksums.tsv'
 CHECKSUM_TMP_FILENAME = 'checksums_tmp.tsv'
 
-def sync(src_dir: Path, dst_dir: Path, manifest_file: Path = None):
+def sync(src_dir: Path, dst_dir: Path, dry_run = False, manifest_file: Path = None):
 
     dst_dir.mkdir(parents = True, exist_ok = True)
 
@@ -21,6 +21,7 @@ def sync(src_dir: Path, dst_dir: Path, manifest_file: Path = None):
     checksums = load_checksums(checksum_file)
 
     with checksum_tmp_file.open('wt') as cfh:
+        cfh.write(f'file\tmd5\tstatus\n')
 
         for src_file in src_dir.glob('**/*'):
             if not src_file.is_file():
@@ -30,10 +31,17 @@ def sync(src_dir: Path, dst_dir: Path, manifest_file: Path = None):
                 continue
 
             rpath = str(src_file.relative_to(src_dir))
+
+            if dry_run:
+                cfh.write(f'{rpath}\t\t\n')
+                continue
+
+
+            rpath = str(src_file.relative_to(src_dir))
             dst_file = dst_dir / rpath
 
             if is_synced(rpath, checksums):
-                md5sum = checksums[rpath]['checksum']
+                md5sum = checksums[rpath]['md5']
                 cfh.write(f'{rpath}\t{md5sum}\tPASS\n')
                 continue
 
@@ -111,7 +119,7 @@ def load_checksums(input_file: Path) -> dict:
             file_ = items[0]
             checksum = items[1]
             status = items[2]
-            checksums[file_] = {'checksum': checksum, 'status': status}
+            checksums[file_] = {'md5': checksum, 'status': status}
 
     return checksums
 

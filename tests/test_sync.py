@@ -3,6 +3,29 @@ import hashlib
 from pathlib import Path
 from pytest_mock import MockerFixture
 
+def test_sync_dry_run(tmp_path: Path):
+    src_dir = tmp_path / 'src'
+    dst_dir = tmp_path/ 'dst'
+    src_dir.mkdir()
+
+    content = b'hello world!'
+
+    src_file = src_dir / 'foo.txt'
+    src_file.write_bytes(content)
+
+    dst_file = dst_dir / 'foo.txt'
+
+    checksum_file = dst_dir / 'checksums.tsv'
+
+    sync(src_dir, dst_dir, dry_run = True)
+    assert not dst_file.exists()
+
+    report = checksum_file.read_text().strip().split('\n')
+
+    assert report[1].split('\t')[0] == 'foo.txt'
+    
+
+
 def test_sync_manifest(tmp_path: Path):
     src_dir = tmp_path / 'src'
     dst_dir = tmp_path / 'dst'
@@ -31,7 +54,7 @@ def test_sync_manifest(tmp_path: Path):
     dst_file = dst_dir / 'foo.txt'
     dst_file2 = dst_dir / 'bar.txt'
 
-    sync(src_dir, dst_dir, manifest_file)
+    sync(src_dir, dst_dir, manifest_file = manifest_file)
 
     assert not dst_file.exists()
     assert dst_file2.exists()
@@ -80,16 +103,17 @@ def test_sync_redo_failed(tmp_path: Path, mocker: MockerFixture):
 
     checksums : dict[str, dict[str, str]] = dict()
 
-    checksums['foo.txt'] = { 'checksum': expected_md5_1, 'status': 'PASS'}
-    checksums['bar.txt'] = { 'checksum': expected_md5_2, 'status': 'FAIL'}
+    checksums['foo.txt'] = { 'md5': expected_md5_1, 'status': 'PASS'}
+    checksums['bar.txt'] = { 'md5': expected_md5_2, 'status': 'FAIL'}
 
     mock_checksums = mocker.patch('sync.sync.load_checksums', return_value = checksums)
     mock_verify = mocker.patch('sync.sync.verify', return_value = True)
 
     sync(src_dir, dst_dir)
 
-    foo_record = checksums_file.read_text().split('\n')[0].split('\t')
-    bar_record = checksums_file.read_text().split('\n')[1].split('\t')
+    records = checksums_file.read_text().split('\n')
+    foo_record = records[1].split('\t')
+    bar_record = records[2].split('\t')
     assert dst_file2.read_bytes() == content2
     assert bar_record[-1] == 'PASS'
     mock_verify.assert_called_once_with(dst_file2, expected_md5_2)
@@ -102,7 +126,7 @@ def test_load_checksums(tmp_path):
     assert len(checksums) == 0
 
     content = (
-            'file\tchecksum\tstatus\n' 
+            'file\tmd5\tstatus\n' 
             'foo.txt\txxxxx\tFAIL\n' 
             'bar.txt\tyyyyy\tPASS\n' 
     )
@@ -112,7 +136,7 @@ def test_load_checksums(tmp_path):
     checksums = load_checksums(checksums_file)
 
     assert len(checksums) == 2
-    assert checksums['foo.txt']['checksum'] == 'xxxxx'
+    assert checksums['foo.txt']['md5'] == 'xxxxx'
     assert checksums['bar.txt']['status'] == 'PASS'
 
 
@@ -199,7 +223,7 @@ def test_sync_calls_verify_pass(tmp_path: Path, mocker: MockerFixture):
 
     assert dst_file.read_bytes() == content
     mock_verify.assert_called_once_with(dst_file, expected_checksum)
-    items = checksums_file.read_text().strip().split('\t')
+    items = checksums_file.read_text().strip().split('\n')[1].split('\t')
     assert items[0] == 'foo.txt'
     assert items[1] == expected_checksum
     assert items[2] == 'PASS'
@@ -229,7 +253,8 @@ def test_sync_calls_verify_fail(tmp_path: Path, mocker: MockerFixture):
     sync(src_dir, dst_dir)
 
     mock_verify.assert_called_once_with(dst_file, expected_checksum)
-    items = checksums_file.read_text().strip().split('\t')
+    # print('###', checksums_file.read_text().strip().split('\n'))
+    items = checksums_file.read_text().strip().split('\n')[1].split('\t')
     assert items[0] == 'foo.txt'
     assert items[1] == expected_checksum
     assert items[2] == 'FAIL'
