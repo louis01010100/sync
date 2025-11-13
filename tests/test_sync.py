@@ -20,9 +20,11 @@ def test_sync_dry_run(tmp_path: Path):
     sync(src_dir, dst_dir, dry_run = True)
     assert not dst_file.exists()
 
-    report = checksum_file.read_text().strip().split('\n')
+    record = checksum_file.read_text().strip().split('\n')[1].split('\t')
 
-    assert report[1].split('\t')[0] == 'foo.txt'
+    assert record[0] == 'foo.txt'
+    assert record[1] == ''
+    assert record[2] == ''
     
 
 
