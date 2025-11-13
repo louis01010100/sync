@@ -68,6 +68,8 @@ def sync(
     checksums = load_checksums(checksum_file)
 
     n_files_found = 0
+    n_files_skipped = 0
+    n_files_failed = 0
     n_files_synced = 0
 
     with checksum_tmp_file.open('wt') as cfh:
@@ -96,16 +98,27 @@ def sync(
             if is_synced(rpath, checksums):
                 md5sum = checksums[rpath]['md5']
                 cfh.write(f'{rpath}\t{md5sum}\tPASS\n')
+                n_files_skipped += 1
                 continue
 
             synced = _sync(src_file, dst_file, rpath, cfh)
             if synced == True:
                 n_files_synced += 1
+            else:
+                n_files_failed += 1
 
     shutil.move(checksum_tmp_file, checksum_file)
 
-    end_time = datetime.now()
-    log_stop('File Synchronization Finished', start_time, end_time, n_files_found, n_files_synced)
+    stop_time = datetime.now()
+    log_stop(
+        banner = 'File Synchronization Finished', 
+        start_time = start_time, 
+        stop_time = stop_time, 
+        n_files_found = n_files_found, 
+        n_files_skipped = n_files_skipped, 
+        n_files_synced = n_files_synced,
+        n_files_failed = n_files_failed, 
+    )
 
 def is_target(filename: str, manifest: set) -> bool:
 
@@ -129,8 +142,6 @@ def _load_manifest(manifest_file: Path) -> set:
             bag.add(line.strip())
 
     return bag
-
-
 
 def _sync(src_file: Path, dst_file: Path, relative_path: str, checksums_fh: TextIO) -> bool:
 
@@ -231,7 +242,15 @@ def log_start(
         logging.info(f"{k}: {v}")
     logging.info('')
 
-def log_stop(banner: str, start_time, stop_time, n_files_found, n_files_synced): #pragma: no cover
+def log_stop(
+        banner: str, 
+        start_time: datetime, 
+        stop_time: datetime, 
+        n_files_found: int, 
+        n_files_skipped: int,
+        n_files_synced: int,
+        n_files_failed: int,
+    ): #pragma: no cover
     duration = (stop_time - start_time).total_seconds()
     logging.info('')
     logging.info('#' * BANNER_WIDTH)
@@ -239,7 +258,9 @@ def log_stop(banner: str, start_time, stop_time, n_files_found, n_files_synced):
     logging.info('#' * BANNER_WIDTH)
     logging.info('')
     logging.info(f"n-files-found: {n_files_found}")
+    logging.info(f"n-files-skipped: {n_files_skipped}")
     logging.info(f"n-files-synced: {n_files_synced}")
+    logging.info(f"n-files-failed: {n_files_synced}")
     logging.info(f"start time: {start_time}")
     logging.info(f"stop time: {stop_time}")
     logging.info(
