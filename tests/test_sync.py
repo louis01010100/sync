@@ -20,7 +20,7 @@ def test_sync_dry_run(tmp_path: Path):
     sync(src_dir, dst_dir, dry_run = True)
     assert not dst_file.exists()
 
-    record = checksum_file.read_text().strip().split('\n')[1].split('\t')
+    record = checksum_file.read_text().strip('\n').split('\n')[1].split('\t')
 
     assert record[0] == 'foo.txt'
     assert record[1] == ''
@@ -63,10 +63,9 @@ def test_sync_manifest(tmp_path: Path):
 
 def test_is_target():
     assert is_target('foo.txt', set())
-    assert is_target('foo.txt', {'foo.txt', 'bar.txt'})
-    assert not is_target('baz.txt', {'foo.txt', 'bar.txt'})
-
-
+    assert is_target('foo.txt', {'foo.txt', 'bar'})
+    assert is_target('bar', {'foo.txt', 'bar'})
+    assert not is_target('baz.txt', {'foo.txt', 'bar'})
 
 
 def test_sync_redo_failed(tmp_path: Path, mocker: MockerFixture):
