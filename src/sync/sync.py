@@ -79,7 +79,7 @@ def sync(
             if not src_file.is_file():
                 continue
 
-            if not is_target(src_file.name, manifest):
+            if not is_target(src_file.name, manifest)['status']:
                 continue
 
             n_files_found += 1
@@ -120,15 +120,15 @@ def sync(
         n_files_failed = n_files_failed, 
     )
 
-def is_target(filename: str, manifest: set) -> bool:
+def is_target(filename: str, manifest: set) -> set[str: str|bool]:
 
     if not manifest:
-        return True
+        return {'status': True, 'pattern': None}
 
     for item in manifest:
         if item in filename:
-            return True
-    return False
+            return {'status': True, 'pattern': item}
+    return {'status': False, 'pattern': None}
 
 def _load_manifest(manifest_file: Path) -> set:
     bag = set()

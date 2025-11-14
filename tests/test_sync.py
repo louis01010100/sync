@@ -62,10 +62,15 @@ def test_sync_manifest(tmp_path: Path):
     assert dst_file2.exists()
 
 def test_is_target():
-    assert is_target('foo.txt', set())
-    assert is_target('foo.txt', {'foo.txt', 'bar'})
-    assert is_target('bar', {'foo.txt', 'bar'})
-    assert not is_target('baz.txt', {'foo.txt', 'bar'})
+    assert is_target('foo.txt', set())['status'] == True
+    assert is_target('foo.txt', set())['pattern'] == None
+
+    assert is_target('foo.txt', {'foo.txt', 'bar'})['status']
+    assert is_target('foo.txt', {'foo.txt', 'bar'})['pattern'] == 'foo.txt'
+    assert is_target('A01_bar_2.txt', {'foo.txt', 'bar'})['status']
+    assert is_target('A01_bar_2.txt', {'foo.txt', 'bar'})['pattern'] == 'bar'
+    assert not is_target('baz.txt', {'foo.txt', 'bar'})['status'] 
+    assert is_target('baz.txt', {'foo.txt', 'bar'})['pattern'] is None
 
 
 def test_sync_redo_failed(tmp_path: Path, mocker: MockerFixture):
