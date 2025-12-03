@@ -59,7 +59,6 @@ def sync(
 
     log_start('File Syncrhonization Start', info)
 
-
     manifest = _load_manifest(manifest_file)
 
     checksum_file = dst_dir / CHECKSUM_FILENAME
@@ -78,6 +77,9 @@ def sync(
         for src_file in src_dir.glob('**/*'):
             if not src_file.is_file():
                 continue
+
+            # if src_file.suffix.lower() != '.cel':
+            #     continue
 
             if not is_target(src_file.name, manifest)['status']:
                 continue
